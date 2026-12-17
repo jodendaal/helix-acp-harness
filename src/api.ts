@@ -79,6 +79,17 @@ import type {
   UsageTimeframe,
   VoiceModelStatus,
   VoiceTranscriptionResult,
+  VoiceModeConfig,
+  VoiceBackendInfo,
+  VoiceBackendCheckResult,
+  VoicePendingQuestion,
+  VoiceTurnInput,
+  VoiceTurnOutput,
+  VoiceProactiveEvent,
+  VoiceAnnouncementOutput,
+  LiquidAudioStatus,
+  KokoroTtsStatus,
+  KokoroSynthesizeResult,
   WorkspaceFileContent,
 } from "./types";
 import type { SessionStats } from "./utils/sessionStats";
@@ -1270,6 +1281,77 @@ export const transcribeVoiceAudio = (
   sampleRate = 16000,
 ): Promise<VoiceTranscriptionResult> =>
   invoke("voice_transcribe", { audioBase64, sampleRate });
+
+// Voice Mode (Pluggable Conversational Companion)
+export const getVoiceModeConfig = (): Promise<VoiceModeConfig> =>
+  invoke("voice_mode_get_config");
+
+export const updateVoiceModeConfig = (
+  config: VoiceModeConfig,
+): Promise<VoiceModeConfig> =>
+  invoke("voice_mode_update_config", { config });
+
+export const listVoiceModeBackends = (): Promise<VoiceBackendInfo[]> =>
+  invoke("voice_mode_list_backends");
+
+export const checkVoiceModeBackend = (): Promise<VoiceBackendCheckResult> =>
+  invoke("voice_mode_check_backend");
+
+export const processVoiceModeTurn = (
+  sessionId: string,
+  input: VoiceTurnInput,
+  pendingQuestions: VoicePendingQuestion[] = [],
+): Promise<VoiceTurnOutput> =>
+  invoke("voice_mode_process_turn", { sessionId, input, pendingQuestions });
+
+export const announceVoiceModeEvent = (
+  sessionId: string,
+  event: VoiceProactiveEvent,
+): Promise<VoiceAnnouncementOutput> =>
+  invoke("voice_mode_announce", { sessionId, event });
+
+export const resetVoiceModeConversation = (
+  sessionId: string,
+): Promise<void> => invoke("voice_mode_reset_conversation", { sessionId });
+
+// Managed Liquid Audio runtime lifecycle
+export const getLiquidAudioStatus = (): Promise<LiquidAudioStatus> =>
+  invoke("voice_mode_liquid_get_status");
+
+export const downloadLiquidAudio = (): Promise<LiquidAudioStatus> =>
+  invoke("voice_mode_liquid_download");
+
+export const cancelLiquidAudioDownload = (): Promise<LiquidAudioStatus> =>
+  invoke("voice_mode_liquid_cancel_download");
+
+export const startLiquidAudioServer = (): Promise<LiquidAudioStatus> =>
+  invoke("voice_mode_liquid_start");
+
+export const stopLiquidAudioServer = (): Promise<LiquidAudioStatus> =>
+  invoke("voice_mode_liquid_stop");
+
+export const deleteLiquidAudio = (): Promise<LiquidAudioStatus> =>
+  invoke("voice_mode_liquid_delete");
+
+// Local Neural TTS (Kokoro-82M ONNX)
+export const getKokoroTtsStatus = (): Promise<KokoroTtsStatus> =>
+  invoke("voice_tts_get_status");
+
+export const downloadKokoroTts = (): Promise<KokoroTtsStatus> =>
+  invoke("voice_tts_download");
+
+export const cancelKokoroTtsDownload = (): Promise<KokoroTtsStatus> =>
+  invoke("voice_tts_cancel_download");
+
+export const deleteKokoroTts = (): Promise<KokoroTtsStatus> =>
+  invoke("voice_tts_delete");
+
+export const synthesizeKokoroTts = (
+  text: string,
+  voice?: string,
+  speed?: number,
+): Promise<KokoroSynthesizeResult> =>
+  invoke("voice_tts_synthesize", { text, voice, speed });
 
 // Devin Cloud
 export const getProjectDevinConfig = (
