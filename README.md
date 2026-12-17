@@ -19,6 +19,7 @@ A local-first desktop and mobile/web harness for orchestrating **ACP (Agent Clie
   - Highlight any text to **Quote** (`Ctrl+L`) into the composer or open a tiled **Side Question** (`Ctrl+E` or `/btw`) with parent conversation context.
 - **Slash Commands**: `/model`, `/effort`, `/resume`, `/btw`, `/browse`, `/rename`, `/new`, `/copy`, plus agent-advertised ACP commands.
 - **Git Worktrees, Diffs & Delegation**: Create per-session git worktrees, review & commit file changes from the **Changes** panel, and delegate tasks to another agent.
+- **Source Control (PRs & Issues)**: Browse, create, review, and manage GitHub pull requests and issues directly from Helix and via MCP tools.
 
 ### Workspace & Navigation
 - **Projects & Quick Chats**: Organize sessions under projects with dedicated working directories, custom instructions, and reusable skills, or spin up standalone **Quick Chats**.
