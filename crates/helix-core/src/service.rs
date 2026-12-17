@@ -176,6 +176,7 @@ pub struct AcpSessionManager {
     pub source_control_mcp:
         TokioMutex<Option<Arc<crate::source_control::mcp::SourceControlMcpServer>>>,
     pub voice_manager: Arc<crate::voice::VoiceManager>,
+    pub voice_mode_manager: Arc<crate::voice_mode::VoiceModeManager>,
 }
 
 impl Default for AcpSessionManager {
@@ -214,6 +215,7 @@ impl Default for AcpSessionManager {
             source_control: Arc::new(crate::source_control::SourceControlManager::default()),
             source_control_mcp: TokioMutex::new(None),
             voice_manager: Arc::new(crate::voice::VoiceManager::default()),
+            voice_mode_manager: Arc::new(crate::voice_mode::VoiceModeManager::default()),
         }
     }
 }
@@ -232,7 +234,8 @@ impl AcpSessionManager {
     ) -> Self {
         Self {
             secret_store,
-            voice_manager: Arc::new(crate::voice::VoiceManager::new(data_dir)),
+            voice_manager: Arc::new(crate::voice::VoiceManager::new(data_dir.clone())),
+            voice_mode_manager: Arc::new(crate::voice_mode::VoiceModeManager::new(data_dir)),
             ..Self::default()
         }
     }
@@ -9626,6 +9629,317 @@ pub async fn voice_transcribe(
     manager
         .voice_manager
         .transcribe_base64_pcm16(&audio_base64, sample_rate)
+        .await
+}
+
+// Voice Mode (Pluggable Conversational Companion)
+pub async fn voice_mode_get_config(
+    manager: &AcpSessionManager,
+) -> Result<crate::voice_mode::VoiceModeConfig, String> {
+    Ok(manager.voice_mode_manager.get_config().await)
+}
+
+pub async fn voice_mode_update_config(
+    manager: &AcpSessionManager,
+    config: crate::voice_mode::VoiceModeConfig,
+) -> Result<crate::voice_mode::VoiceModeConfig, String> {
+    manager.voice_mode_manager.update_config(config).await
+}
+
+pub async fn voice_mode_list_backends(
+    manager: &AcpSessionManager,
+) -> Result<Vec<crate::voice_mode::VoiceBackendInfo>, String> {
+    Ok(manager.voice_mode_manager.list_backends())
+}
+
+pub async fn voice_mode_check_backend(
+    manager: &AcpSessionManager,
+) -> Result<crate::voice_mode::VoiceBackendCheckResult, String> {
+    manager
+        .voice_mode_manager
+        .check_active_backend(&manager.voice_manager)
+        .await
+}
+
+pub async fn build_voice_session_context(
+    pool: &Db,
+    manager: &AcpSessionManager,
+    session_id: &str,
+    pending_questions: Vec<crate::voice_mode::VoicePendingQuestion>,
+) -> crate::voice_mode::VoiceSessionContext {
+    let live = get_session_live_state(manager, session_id.to_string()).await;
+
+    let mut is_running = false;
+    let mut elapsed_ms = None;
+    let mut streaming_excerpt = String::new();
+    let mut tool_calls = Vec::new();
+    let mut plan_summary = None;
+    let mut pending_permissions = Vec::new();
+
+    if let Some(state) = live {
+        is_running = state.is_running;
+        if state.is_running && state.started_at_ms > 0 {
+            let now_ms = chrono::Utc::now().timestamp_millis();
+            if now_ms >= state.started_at_ms {
+                elapsed_ms = Some((now_ms - state.started_at_ms) as u64);
+            }
+        }
+        streaming_excerpt = crate::voice_mode::sanitize_for_speech(&state.streaming_text, 400);
+        tool_calls = state
+            .tool_calls
+            .into_iter()
+            .rev()
+            .take(8)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .rev()
+            .map(|tc| crate::voice_mode::VoiceToolSummary {
+                title: tc.title,
+                status: tc.status,
+            })
+            .collect();
+        if !state.plan.is_empty() {
+            let completed = state
+                .plan
+                .iter()
+                .filter(|p| p.status.eq_ignore_ascii_case("completed"))
+                .count();
+            plan_summary = Some(format!(
+                "{} of {} plan steps completed",
+                completed,
+                state.plan.len()
+            ));
+        }
+        pending_permissions = state
+            .pending_permissions
+            .into_iter()
+            .filter_map(|val| {
+                let request_id = val.get("requestId")?.as_str()?.to_string();
+                let title = val
+                    .get("title")
+                    .and_then(|v| v.as_str())
+                    .or_else(|| val.get("toolName").and_then(|v| v.as_str()))
+                    .unwrap_or("run a tool")
+                    .to_string();
+                let tool_name = val
+                    .get("toolName")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string());
+                let options = val
+                    .get("options")
+                    .and_then(|v| v.as_array())
+                    .map(|arr| {
+                        arr.iter()
+                            .filter_map(|o| {
+                                let option_id = o.get("optionId")?.as_str()?.to_string();
+                                let name = o
+                                    .get("name")
+                                    .and_then(|v| v.as_str())
+                                    .unwrap_or(&option_id)
+                                    .to_string();
+                                let kind = o
+                                    .get("kind")
+                                    .and_then(|v| v.as_str())
+                                    .map(|s| s.to_string());
+                                Some(crate::voice_mode::VoicePermissionOption {
+                                    option_id,
+                                    name,
+                                    kind,
+                                })
+                            })
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                Some(crate::voice_mode::VoicePermissionSummary {
+                    request_id,
+                    title,
+                    tool_name,
+                    options,
+                })
+            })
+            .collect();
+    }
+
+    let recent_rows = sqlx::query_as::<_, Message>(
+        "SELECT * FROM messages WHERE session_id = ? ORDER BY created_at DESC LIMIT 6",
+    )
+    .bind(session_id)
+    .fetch_all(pool)
+    .await
+    .unwrap_or_default();
+
+    let recent_messages = recent_rows
+        .into_iter()
+        .rev()
+        .map(|m| crate::voice_mode::VoiceRecentMessage {
+            role: m.role,
+            excerpt: crate::voice_mode::sanitize_for_speech(&m.content, 240),
+        })
+        .collect();
+
+    crate::voice_mode::VoiceSessionContext {
+        session_id: session_id.to_string(),
+        is_running,
+        elapsed_ms,
+        streaming_excerpt,
+        tool_calls,
+        plan_summary,
+        pending_permissions,
+        pending_questions,
+        recent_messages,
+        voice_history: Vec::new(),
+    }
+}
+
+pub async fn voice_mode_process_turn(
+    pool: &Db,
+    manager: &AcpSessionManager,
+    session_id: String,
+    input: crate::voice_mode::VoiceTurnInput,
+    pending_questions: Vec<crate::voice_mode::VoicePendingQuestion>,
+) -> Result<crate::voice_mode::VoiceTurnOutput, String> {
+    let ctx = build_voice_session_context(pool, manager, &session_id, pending_questions).await;
+    manager
+        .voice_mode_manager
+        .process_turn(input, ctx, &manager.voice_manager)
+        .await
+}
+
+pub async fn voice_mode_announce(
+    pool: &Db,
+    manager: &AcpSessionManager,
+    session_id: String,
+    event: crate::voice_mode::VoiceProactiveEvent,
+) -> Result<crate::voice_mode::VoiceAnnouncementOutput, String> {
+    let ctx = build_voice_session_context(pool, manager, &session_id, Vec::new()).await;
+    manager.voice_mode_manager.announce_event(event, ctx).await
+}
+
+pub async fn voice_mode_reset_conversation(
+    manager: &AcpSessionManager,
+    session_id: String,
+) -> Result<(), String> {
+    manager.voice_mode_manager.reset_history(&session_id).await;
+    Ok(())
+}
+
+// Managed Liquid Audio runtime lifecycle
+pub async fn voice_mode_liquid_get_status(
+    manager: &AcpSessionManager,
+) -> Result<crate::liquid_audio::LiquidAudioStatus, String> {
+    let cfg = manager.voice_mode_manager.get_config().await;
+    Ok(manager
+        .voice_mode_manager
+        .liquid_audio_manager
+        .get_status(cfg.liquid_audio.custom_binary_path.as_deref())
+        .await)
+}
+
+pub async fn voice_mode_liquid_download(
+    manager: &AcpSessionManager,
+    sink: Arc<dyn EventSink>,
+) -> Result<crate::liquid_audio::LiquidAudioStatus, String> {
+    let cfg = manager.voice_mode_manager.get_config().await;
+    manager
+        .voice_mode_manager
+        .liquid_audio_manager
+        .download_all(sink, cfg.liquid_audio.custom_binary_path.as_deref())
+        .await
+}
+
+pub async fn voice_mode_liquid_cancel_download(
+    manager: &AcpSessionManager,
+) -> Result<crate::liquid_audio::LiquidAudioStatus, String> {
+    let cfg = manager.voice_mode_manager.get_config().await;
+    Ok(manager
+        .voice_mode_manager
+        .liquid_audio_manager
+        .cancel_download(cfg.liquid_audio.custom_binary_path.as_deref())
+        .await)
+}
+
+pub async fn voice_mode_liquid_start(
+    manager: &AcpSessionManager,
+) -> Result<crate::liquid_audio::LiquidAudioStatus, String> {
+    let cfg = manager.voice_mode_manager.get_config().await;
+    let custom = cfg.liquid_audio.custom_binary_path.as_deref();
+    manager
+        .voice_mode_manager
+        .liquid_audio_manager
+        .ensure_started(custom)
+        .await?;
+    Ok(manager
+        .voice_mode_manager
+        .liquid_audio_manager
+        .get_status(custom)
+        .await)
+}
+
+pub async fn voice_mode_liquid_stop(
+    manager: &AcpSessionManager,
+) -> Result<crate::liquid_audio::LiquidAudioStatus, String> {
+    let cfg = manager.voice_mode_manager.get_config().await;
+    Ok(manager
+        .voice_mode_manager
+        .liquid_audio_manager
+        .stop_server(cfg.liquid_audio.custom_binary_path.as_deref())
+        .await)
+}
+
+pub async fn voice_mode_liquid_delete(
+    manager: &AcpSessionManager,
+) -> Result<crate::liquid_audio::LiquidAudioStatus, String> {
+    let cfg = manager.voice_mode_manager.get_config().await;
+    manager
+        .voice_mode_manager
+        .liquid_audio_manager
+        .delete_files(cfg.liquid_audio.custom_binary_path.as_deref())
+        .await
+}
+
+// Local Neural TTS (Kokoro-82M ONNX)
+pub async fn voice_tts_get_status(
+    manager: &AcpSessionManager,
+) -> Result<crate::tts::KokoroTtsStatus, String> {
+    Ok(manager.voice_mode_manager.kokoro_tts.get_status().await)
+}
+
+pub async fn voice_tts_download(
+    manager: &AcpSessionManager,
+    sink: Arc<dyn EventSink>,
+) -> Result<crate::tts::KokoroTtsStatus, String> {
+    manager
+        .voice_mode_manager
+        .kokoro_tts
+        .download_model(sink)
+        .await
+}
+
+pub async fn voice_tts_cancel_download(
+    manager: &AcpSessionManager,
+) -> Result<crate::tts::KokoroTtsStatus, String> {
+    Ok(manager.voice_mode_manager.kokoro_tts.cancel_download().await)
+}
+
+pub async fn voice_tts_delete(
+    manager: &AcpSessionManager,
+) -> Result<crate::tts::KokoroTtsStatus, String> {
+    manager.voice_mode_manager.kokoro_tts.delete_model().await
+}
+
+pub async fn voice_tts_synthesize(
+    manager: &AcpSessionManager,
+    text: String,
+    voice: Option<String>,
+    speed: Option<f32>,
+) -> Result<crate::tts::KokoroSynthesizeResult, String> {
+    let cfg = manager.voice_mode_manager.get_config().await;
+    let chosen_voice = voice.unwrap_or(cfg.kokoro_voice);
+    let chosen_speed = speed.unwrap_or(cfg.kokoro_speed);
+    manager
+        .voice_mode_manager
+        .kokoro_tts
+        .synthesize_wav_base64(&text, &chosen_voice, chosen_speed)
         .await
 }
 

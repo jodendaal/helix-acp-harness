@@ -1063,6 +1063,181 @@ export interface VoiceTranscriptionResult {
   durationMs: number;
 }
 
+export interface LiquidAudioConfig {
+  managed: boolean;
+  endpointUrl: string;
+  model: string;
+  voice: string;
+  apiKey?: string | null;
+  customBinaryPath?: string | null;
+}
+
+export interface LiquidAudioStatus {
+  modelId: string;
+  modelName: string;
+  modelInstalled: boolean;
+  runnerInstalled: boolean;
+  runnerAutoDownloadSupported: boolean;
+  runnerPath?: string | null;
+  running: boolean;
+  endpointUrl?: string | null;
+  downloading: boolean;
+  downloadedBytes: number;
+  totalBytes: number;
+  sizeOnDiskBytes: number;
+  modelDir: string;
+  currentFile?: string | null;
+  error?: string | null;
+}
+
+export interface LiquidAudioProgressEvent {
+  status: "downloading" | "ready" | "cancelled" | "error" | string;
+  downloadedBytes: number;
+  totalBytes: number;
+  percent: number;
+  currentFile?: string | null;
+  error?: string | null;
+}
+
+export interface OpenAiCompatibleVoiceConfig {
+  endpointUrl: string;
+  model: string;
+  apiKey?: string | null;
+  ttsEndpointUrl?: string | null;
+  ttsModel?: string | null;
+  ttsVoice?: string | null;
+}
+
+export interface VoiceModeConfig {
+  backendId: string;
+  autoListen: boolean;
+  silenceTimeoutMs: number;
+  announcePermissions: boolean;
+  announceQuestions: boolean;
+  announceCompletion: boolean;
+  useKokoroTts?: boolean;
+  kokoroVoice?: string;
+  kokoroSpeed?: number;
+  liquidAudio: LiquidAudioConfig;
+  openaiCompatible: OpenAiCompatibleVoiceConfig;
+}
+
+export interface KokoroVoiceOption {
+  id: string;
+  label: string;
+  accent: string;
+}
+
+export interface KokoroTtsStatus {
+  modelId: string;
+  modelName: string;
+  supported: boolean;
+  installed: boolean;
+  loaded: boolean;
+  downloading: boolean;
+  downloadedBytes: number;
+  totalBytes: number;
+  sizeOnDiskBytes: number;
+  modelDir: string;
+  voices: KokoroVoiceOption[];
+  currentFile?: string | null;
+  error?: string | null;
+}
+
+export interface KokoroDownloadProgressEvent {
+  modelId: string;
+  status: "downloading" | "ready" | "cancelled" | "error" | string;
+  downloadedBytes: number;
+  totalBytes: number;
+  percent: number;
+  currentFile?: string | null;
+  error?: string | null;
+}
+
+export interface KokoroSynthesizeResult {
+  audioBase64: string;
+  audioMime: string;
+  sampleRate: number;
+  durationMs: number;
+}
+
+export interface VoiceBackendInfo {
+  id: string;
+  displayName: string;
+  description: string;
+  supportsNativeAudioIn: boolean;
+  supportsNativeAudioOut: boolean;
+  requiresEndpoint: boolean;
+  requiresLocalStt: boolean;
+}
+
+export interface VoiceBackendCheckResult {
+  backendId: string;
+  ready: boolean;
+  message: string;
+  latencyMs?: number | null;
+}
+
+export interface VoicePendingQuestion {
+  question: string;
+  options: string[];
+}
+
+export interface VoicePermissionOption {
+  optionId: string;
+  name: string;
+  kind?: string | null;
+}
+
+export interface VoicePermissionSummary {
+  requestId: string;
+  title: string;
+  toolName?: string | null;
+  options: VoicePermissionOption[];
+}
+
+export interface VoiceTurnInput {
+  audioBase64?: string | null;
+  sampleRate?: number;
+  text?: string | null;
+}
+
+export type VoiceAction =
+  | { type: "none" }
+  | { type: "sendPrompt"; prompt: string }
+  | { type: "statusSummary" }
+  | {
+      type: "resolvePermission";
+      requestId: string;
+      optionId: string;
+      scope?: string | null;
+    }
+  | { type: "answerQuestion"; answer: string }
+  | { type: "cancelTurn" };
+
+export interface VoiceTurnOutput {
+  userTranscript?: string | null;
+  assistantSpeechText: string;
+  assistantAudioBase64?: string | null;
+  assistantAudioMime?: string | null;
+  action: VoiceAction;
+  backendId: string;
+  latencyMs: number;
+}
+
+export type VoiceProactiveEvent =
+  | { kind: "permissionRequested"; permission: VoicePermissionSummary }
+  | { kind: "questionAsked"; questions: VoicePendingQuestion[] }
+  | { kind: "turnCompleted"; summarySource: string; failed?: boolean };
+
+export interface VoiceAnnouncementOutput {
+  speechText: string;
+  audioBase64?: string | null;
+  audioMime?: string | null;
+  backendId: string;
+  latencyMs: number;
+}
+
 export interface ProjectDevinConfig {
   projectId: string;
   orgId: string;

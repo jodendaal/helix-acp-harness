@@ -14,6 +14,7 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUp,
+  AudioLines,
   Bot,
   BookmarkPlus,
   Brain,
@@ -97,6 +98,7 @@ import VoiceInputButton, {
   type VoiceInputState,
 } from "./VoiceInputButton";
 import VoiceWaveform from "./VoiceWaveform";
+import VoiceModeBar from "./VoiceModeBar";
 import TeamworkDagGraph, {
   computeDagStages,
 } from "./teamwork/TeamworkDagGraph";
@@ -716,6 +718,7 @@ export default function SessionView({
   const [mentionDismissed, setMentionDismissed] = useState(false);
   const composerInputRef = useRef<HTMLTextAreaElement>(null);
   const voiceInputRef = useRef<VoiceInputHandle>(null);
+  const [voiceModeActive, setVoiceModeActive] = useState(false);
   const [voiceState, setVoiceState] = useState<VoiceInputState>({
     phase: "idle",
     levels: [],
@@ -5898,6 +5901,29 @@ export default function SessionView({
           onSendNow={(id) => void handleSendNow(id)}
           onRemove={handleRemovePending}
         />
+        {voiceModeActive && (
+          <VoiceModeBar
+            sessionId={session.id}
+            isAgentRunning={isLoading}
+            pendingPermissions={pendingPermissions}
+            pendingQuestions={pendingQuestions.map((q) => ({
+              question: q.question,
+              options: q.options,
+            }))}
+            latestAssistantMessage={
+              [...messages]
+                .reverse()
+                .find((m) => m.role === "assistant")?.content
+            }
+            onSendPrompt={(prompt) => void send(prompt)}
+            onResolvePermission={(requestId, optionId, scope) =>
+              void handlePermission(requestId, optionId, scope)
+            }
+            onCancelTurn={() => void handleStop()}
+            onClose={() => setVoiceModeActive(false)}
+            onNotice={handleVoiceNotice}
+          />
+        )}
         {showPillVoiceWaveform && (
           <div className="flex justify-center mb-2">
             <VoiceWaveform variant="pill" levels={voiceState.levels} />
@@ -6493,6 +6519,35 @@ export default function SessionView({
               onNotice={handleVoiceNotice}
               onVoiceStateChange={setVoiceState}
             />
+
+            <Button
+              type="button"
+              size="icon"
+              variant={voiceModeActive ? "secondary" : "ghost"}
+              className={cn(
+                "h-8 w-8 rounded-full shrink-0",
+                voiceModeActive
+                  ? "text-primary bg-primary/15 hover:bg-primary/20"
+                  : "text-muted-foreground hover:text-foreground",
+              )}
+              aria-label={
+                voiceModeActive ? "Exit Voice Mode" : "Start Voice Mode"
+              }
+              aria-pressed={voiceModeActive}
+              title={
+                voiceModeActive
+                  ? "Exit conversational Voice Mode"
+                  : "Start conversational Voice Mode"
+              }
+              onClick={() => {
+                if (voiceState.phase === "recording") {
+                  voiceInputRef.current?.discard();
+                }
+                setVoiceModeActive((prev) => !prev);
+              }}
+            >
+              <AudioLines className="h-4 w-4" />
+            </Button>
 
             {isLoading ? (
               <div className="flex items-center gap-1.5">

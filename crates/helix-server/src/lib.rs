@@ -1814,6 +1814,124 @@ async fn dispatch_command(state: &ServerState, command: &str, args: &Value) -> R
                 service::voice_transcribe(&state.acp_manager, audio_base64, sample_rate).await?;
             Ok(serde_json::to_value(res).map_err(|e| e.to_string())?)
         }
+        "voice_mode_get_config" => {
+            let res = service::voice_mode_get_config(&state.acp_manager).await?;
+            Ok(serde_json::to_value(res).map_err(|e| e.to_string())?)
+        }
+        "voice_mode_update_config" => {
+            let config: helix_core::voice_mode::VoiceModeConfig = serde_json::from_value(
+                args.get("config")
+                    .cloned()
+                    .ok_or_else(|| "Missing config".to_string())?,
+            )
+            .map_err(|e| format!("Invalid voice mode config: {}", e))?;
+            let res = service::voice_mode_update_config(&state.acp_manager, config).await?;
+            Ok(serde_json::to_value(res).map_err(|e| e.to_string())?)
+        }
+        "voice_mode_list_backends" => {
+            let res = service::voice_mode_list_backends(&state.acp_manager).await?;
+            Ok(serde_json::to_value(res).map_err(|e| e.to_string())?)
+        }
+        "voice_mode_check_backend" => {
+            let res = service::voice_mode_check_backend(&state.acp_manager).await?;
+            Ok(serde_json::to_value(res).map_err(|e| e.to_string())?)
+        }
+        "voice_mode_process_turn" => {
+            let session_id = str_arg(args, "sessionId")?;
+            let input: helix_core::voice_mode::VoiceTurnInput = serde_json::from_value(
+                args.get("input")
+                    .cloned()
+                    .ok_or_else(|| "Missing input".to_string())?,
+            )
+            .map_err(|e| format!("Invalid voice turn input: {}", e))?;
+            let pending_questions: Vec<helix_core::voice_mode::VoicePendingQuestion> = args
+                .get("pendingQuestions")
+                .cloned()
+                .map(|v| serde_json::from_value(v).unwrap_or_default())
+                .unwrap_or_default();
+            let res = service::voice_mode_process_turn(
+                db,
+                &state.acp_manager,
+                session_id,
+                input,
+                pending_questions,
+            )
+            .await?;
+            Ok(serde_json::to_value(res).map_err(|e| e.to_string())?)
+        }
+        "voice_mode_announce" => {
+            let session_id = str_arg(args, "sessionId")?;
+            let event: helix_core::voice_mode::VoiceProactiveEvent = serde_json::from_value(
+                args.get("event")
+                    .cloned()
+                    .ok_or_else(|| "Missing event".to_string())?,
+            )
+            .map_err(|e| format!("Invalid voice proactive event: {}", e))?;
+            let res =
+                service::voice_mode_announce(db, &state.acp_manager, session_id, event).await?;
+            Ok(serde_json::to_value(res).map_err(|e| e.to_string())?)
+        }
+        "voice_mode_reset_conversation" => {
+            let session_id = str_arg(args, "sessionId")?;
+            service::voice_mode_reset_conversation(&state.acp_manager, session_id).await?;
+            Ok(Value::Null)
+        }
+        "voice_mode_liquid_get_status" => {
+            let res = service::voice_mode_liquid_get_status(&state.acp_manager).await?;
+            Ok(serde_json::to_value(res).map_err(|e| e.to_string())?)
+        }
+        "voice_mode_liquid_download" => {
+            let res =
+                service::voice_mode_liquid_download(&state.acp_manager, state.event_sink.clone())
+                    .await?;
+            Ok(serde_json::to_value(res).map_err(|e| e.to_string())?)
+        }
+        "voice_mode_liquid_cancel_download" => {
+            let res = service::voice_mode_liquid_cancel_download(&state.acp_manager).await?;
+            Ok(serde_json::to_value(res).map_err(|e| e.to_string())?)
+        }
+        "voice_mode_liquid_start" => {
+            let res = service::voice_mode_liquid_start(&state.acp_manager).await?;
+            Ok(serde_json::to_value(res).map_err(|e| e.to_string())?)
+        }
+        "voice_mode_liquid_stop" => {
+            let res = service::voice_mode_liquid_stop(&state.acp_manager).await?;
+            Ok(serde_json::to_value(res).map_err(|e| e.to_string())?)
+        }
+        "voice_mode_liquid_delete" => {
+            let res = service::voice_mode_liquid_delete(&state.acp_manager).await?;
+            Ok(serde_json::to_value(res).map_err(|e| e.to_string())?)
+        }
+        "voice_tts_get_status" => {
+            let res = service::voice_tts_get_status(&state.acp_manager).await?;
+            Ok(serde_json::to_value(res).map_err(|e| e.to_string())?)
+        }
+        "voice_tts_download" => {
+            let res =
+                service::voice_tts_download(&state.acp_manager, state.event_sink.clone()).await?;
+            Ok(serde_json::to_value(res).map_err(|e| e.to_string())?)
+        }
+        "voice_tts_cancel_download" => {
+            let res = service::voice_tts_cancel_download(&state.acp_manager).await?;
+            Ok(serde_json::to_value(res).map_err(|e| e.to_string())?)
+        }
+        "voice_tts_delete" => {
+            let res = service::voice_tts_delete(&state.acp_manager).await?;
+            Ok(serde_json::to_value(res).map_err(|e| e.to_string())?)
+        }
+        "voice_tts_synthesize" => {
+            let text = str_arg(args, "text")?;
+            let voice = args
+                .get("voice")
+                .and_then(|v| v.as_str())
+                .map(|s| s.to_string());
+            let speed = args
+                .get("speed")
+                .and_then(|v| v.as_f64())
+                .map(|v| v as f32);
+            let res = service::voice_tts_synthesize(&state.acp_manager, text, voice, speed).await?;
+            Ok(serde_json::to_value(res).map_err(|e| e.to_string())?)
+        }
         "get_project_devin_config" => {
             let res =
                 service::get_project_devin_config(db, str_arg(args, "projectId")?).await?;

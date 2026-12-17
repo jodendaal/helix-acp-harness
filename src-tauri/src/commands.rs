@@ -2109,6 +2109,153 @@ pub async fn voice_transcribe(
 }
 
 #[tauri::command]
+pub async fn voice_mode_get_config(
+    acp_manager: State<'_, Arc<AcpSessionManager>>,
+) -> Result<helix_core::voice_mode::VoiceModeConfig, String> {
+    service::voice_mode_get_config(&acp_manager).await
+}
+
+#[tauri::command]
+pub async fn voice_mode_update_config(
+    acp_manager: State<'_, Arc<AcpSessionManager>>,
+    config: helix_core::voice_mode::VoiceModeConfig,
+) -> Result<helix_core::voice_mode::VoiceModeConfig, String> {
+    service::voice_mode_update_config(&acp_manager, config).await
+}
+
+#[tauri::command]
+pub async fn voice_mode_list_backends(
+    acp_manager: State<'_, Arc<AcpSessionManager>>,
+) -> Result<Vec<helix_core::voice_mode::VoiceBackendInfo>, String> {
+    service::voice_mode_list_backends(&acp_manager).await
+}
+
+#[tauri::command]
+pub async fn voice_mode_check_backend(
+    acp_manager: State<'_, Arc<AcpSessionManager>>,
+) -> Result<helix_core::voice_mode::VoiceBackendCheckResult, String> {
+    service::voice_mode_check_backend(&acp_manager).await
+}
+
+#[tauri::command]
+pub async fn voice_mode_process_turn(
+    db: State<'_, Db>,
+    acp_manager: State<'_, Arc<AcpSessionManager>>,
+    session_id: String,
+    input: helix_core::voice_mode::VoiceTurnInput,
+    pending_questions: Option<Vec<helix_core::voice_mode::VoicePendingQuestion>>,
+) -> Result<helix_core::voice_mode::VoiceTurnOutput, String> {
+    service::voice_mode_process_turn(
+        &db,
+        &acp_manager,
+        session_id,
+        input,
+        pending_questions.unwrap_or_default(),
+    )
+    .await
+}
+
+#[tauri::command]
+pub async fn voice_mode_announce(
+    db: State<'_, Db>,
+    acp_manager: State<'_, Arc<AcpSessionManager>>,
+    session_id: String,
+    event: helix_core::voice_mode::VoiceProactiveEvent,
+) -> Result<helix_core::voice_mode::VoiceAnnouncementOutput, String> {
+    service::voice_mode_announce(&db, &acp_manager, session_id, event).await
+}
+
+#[tauri::command]
+pub async fn voice_mode_reset_conversation(
+    acp_manager: State<'_, Arc<AcpSessionManager>>,
+    session_id: String,
+) -> Result<(), String> {
+    service::voice_mode_reset_conversation(&acp_manager, session_id).await
+}
+
+#[tauri::command]
+pub async fn voice_mode_liquid_get_status(
+    acp_manager: State<'_, Arc<AcpSessionManager>>,
+) -> Result<helix_core::liquid_audio::LiquidAudioStatus, String> {
+    service::voice_mode_liquid_get_status(&acp_manager).await
+}
+
+#[tauri::command]
+pub async fn voice_mode_liquid_download(
+    app: AppHandle,
+    acp_manager: State<'_, Arc<AcpSessionManager>>,
+) -> Result<helix_core::liquid_audio::LiquidAudioStatus, String> {
+    service::voice_mode_liquid_download(&acp_manager, sink_for(&app)).await
+}
+
+#[tauri::command]
+pub async fn voice_mode_liquid_cancel_download(
+    acp_manager: State<'_, Arc<AcpSessionManager>>,
+) -> Result<helix_core::liquid_audio::LiquidAudioStatus, String> {
+    service::voice_mode_liquid_cancel_download(&acp_manager).await
+}
+
+#[tauri::command]
+pub async fn voice_mode_liquid_start(
+    acp_manager: State<'_, Arc<AcpSessionManager>>,
+) -> Result<helix_core::liquid_audio::LiquidAudioStatus, String> {
+    service::voice_mode_liquid_start(&acp_manager).await
+}
+
+#[tauri::command]
+pub async fn voice_mode_liquid_stop(
+    acp_manager: State<'_, Arc<AcpSessionManager>>,
+) -> Result<helix_core::liquid_audio::LiquidAudioStatus, String> {
+    service::voice_mode_liquid_stop(&acp_manager).await
+}
+
+#[tauri::command]
+pub async fn voice_mode_liquid_delete(
+    acp_manager: State<'_, Arc<AcpSessionManager>>,
+) -> Result<helix_core::liquid_audio::LiquidAudioStatus, String> {
+    service::voice_mode_liquid_delete(&acp_manager).await
+}
+
+#[tauri::command]
+pub async fn voice_tts_get_status(
+    acp_manager: State<'_, Arc<AcpSessionManager>>,
+) -> Result<helix_core::tts::KokoroTtsStatus, String> {
+    service::voice_tts_get_status(&acp_manager).await
+}
+
+#[tauri::command]
+pub async fn voice_tts_download(
+    app: AppHandle,
+    acp_manager: State<'_, Arc<AcpSessionManager>>,
+) -> Result<helix_core::tts::KokoroTtsStatus, String> {
+    service::voice_tts_download(&acp_manager, sink_for(&app)).await
+}
+
+#[tauri::command]
+pub async fn voice_tts_cancel_download(
+    acp_manager: State<'_, Arc<AcpSessionManager>>,
+) -> Result<helix_core::tts::KokoroTtsStatus, String> {
+    service::voice_tts_cancel_download(&acp_manager).await
+}
+
+#[tauri::command]
+pub async fn voice_tts_delete(
+    acp_manager: State<'_, Arc<AcpSessionManager>>,
+) -> Result<helix_core::tts::KokoroTtsStatus, String> {
+    service::voice_tts_delete(&acp_manager).await
+}
+
+#[tauri::command]
+pub async fn voice_tts_synthesize(
+    acp_manager: State<'_, Arc<AcpSessionManager>>,
+    text: String,
+    voice: Option<String>,
+    speed: Option<f32>,
+) -> Result<helix_core::tts::KokoroSynthesizeResult, String> {
+    service::voice_tts_synthesize(&acp_manager, text, voice, speed).await
+}
+
+#[tauri::command]
 pub async fn get_project_devin_config(
     db: State<'_, Db>,
     project_id: String,
